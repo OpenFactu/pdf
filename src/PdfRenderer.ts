@@ -26,6 +26,15 @@ export interface RenderOptions {
   };
 }
 
+function escapeHtml(s: unknown): string {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const MARGIN_MM: Record<
   MarginPreset,
   { top: string; right: string; bottom: string; left: string }
@@ -78,6 +87,26 @@ export class PdfRenderer {
 
     Handlebars.registerHelper('eq', (a: any, b: any) => a === b);
     Handlebars.registerHelper('gt', (a: any, b: any) => Number(a) > Number(b));
+    Handlebars.registerHelper('neq', (a: any, b: any) => a !== b);
+    Handlebars.registerHelper('lt', (a: any, b: any) => Number(a) < Number(b));
+
+    // Formatea una dirección estructurada (PartnerAddressObject) como texto
+    // multilínea. Si el valor no es objeto (null, string ya formateada...), se
+    // devuelve tal cual para no romper plantillas antiguas.
+    Handlebars.registerHelper('formatAddress', (value: any) => {
+      if (!value) return '';
+      if (typeof value === 'string') return new Handlebars.SafeString(escapeHtml(value));
+      if (typeof value !== 'object') return String(value);
+      const street = value.street ?? '';
+      const city = value.city ?? '';
+      const state = value.state ?? '';
+      const zip = value.zipCode ?? '';
+      const country = value.country ?? '';
+      const line2 = [zip, city].filter(Boolean).join(' ');
+      const line3 = [state, country].filter(Boolean).join(', ');
+      const lines = [street, line2, line3].filter((s) => s && String(s).trim().length > 0);
+      return new Handlebars.SafeString(lines.map(escapeHtml).join('<br/>'));
+    });
 
     // QR como data URI de SVG. Uso síncrono vía QRCode.toString con type 'svg'.
     Handlebars.registerHelper('qrCode', (value: any, _options: any) => {
