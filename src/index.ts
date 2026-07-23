@@ -16,12 +16,14 @@ export {
   DOC_TYPE_DEFAULT_TITLES,
   DOC_TYPE_PARTNER_LABELS,
   getDefaultTemplate,
+  getDefaultTemplateName,
   DEFAULT_TEMPLATE_NAMES,
   ALL_DOC_TYPES,
 } from './browser';
 
 export type {
   DocType,
+  KnownDocType,
   DocumentPdfPayload,
   DocumentHeaderData,
   DocumentLineData,

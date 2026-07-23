@@ -17,6 +17,7 @@ export {
 
 export type {
   DocType,
+  KnownDocType,
   DocumentPdfPayload,
   DocumentHeaderData,
   DocumentLineData,
@@ -43,4 +44,9 @@ export type {
   HelperDef,
 } from './visualOptionsSchema';
 
-export { getDefaultTemplate, DEFAULT_TEMPLATE_NAMES, ALL_DOC_TYPES } from './defaultTemplates';
+export {
+  getDefaultTemplate,
+  getDefaultTemplateName,
+  DEFAULT_TEMPLATE_NAMES,
+  ALL_DOC_TYPES,
+} from './defaultTemplates';
