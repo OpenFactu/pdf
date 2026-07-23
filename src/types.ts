@@ -1,4 +1,13 @@
-export type DocType = 'SINV' | 'PINV' | 'SDN' | 'PDN' | 'SO' | 'PO';
+/** Unión cerrada de los 6 tipos core. Para código que necesita exhaustividad. */
+export type KnownDocType = 'SINV' | 'PINV' | 'SDN' | 'PDN' | 'SO' | 'PO';
+
+/**
+ * Tipo de documento ABIERTO: los 6 códigos core con autocompletado, más
+ * cualquier otro código registrado en runtime (p. ej. 'SQ' o tipos aportados
+ * por plugins). Retrocompatible: el código escrito contra la unión cerrada
+ * sigue compilando; los mapas por tipo tienen fallback genérico.
+ */
+export type DocType = KnownDocType | (string & {});
 
 export interface DocumentLineData {
   lineNum: number;

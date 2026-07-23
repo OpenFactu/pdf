@@ -54,6 +54,9 @@ export interface VisualOptions {
   logoPosition: LogoPosition;
   logoMaxHeight: number;
   customTitle: string;
+  /** Etiqueta del tercero (Cliente/Proveedor). Opcional: si falta, se usa el
+   *  mapa estático por tipo o 'Cliente' para tipos no core. */
+  partnerLabel?: string;
 
   // Bloques de empresa (visibilidad)
   showCompanyTaxId: boolean;

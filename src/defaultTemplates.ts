@@ -10,8 +10,25 @@ export type { DocType };
  * la plantilla default y las plantillas editadas desde el editor visual comparten
  * el mismo generador y tienen la misma estructura.
  */
-export function getDefaultTemplate(docType: DocType): string {
-  return buildVisualTemplate(docType, DEFAULT_VISUAL_OPTIONS);
+export function getDefaultTemplate(
+  docType: DocType,
+  overrides?: { title?: string; partnerLabel?: string },
+): string {
+  if (!overrides) return buildVisualTemplate(docType, DEFAULT_VISUAL_OPTIONS);
+  return buildVisualTemplate(docType, {
+    ...DEFAULT_VISUAL_OPTIONS,
+    ...(overrides.title ? { customTitle: overrides.title } : {}),
+    ...(overrides.partnerLabel ? { partnerLabel: overrides.partnerLabel } : {}),
+  });
+}
+
+/**
+ * Nombre de la plantilla por defecto para un tipo. Para los 6 core devuelve
+ * el nombre histórico exacto (byte-idéntico, no romper el resync de
+ * plantillas factory); para tipos nuevos genera `"{label} - Estándar"`.
+ */
+export function getDefaultTemplateName(docType: DocType, label?: string): string {
+  return DEFAULT_TEMPLATE_NAMES[docType] ?? `${label ?? docType} - Estándar`;
 }
 
 export const DEFAULT_TEMPLATE_NAMES: Record<DocType, string> = {

@@ -89,8 +89,10 @@ function alignToCss(alignment: 'left' | 'center' | 'right'): string {
 // ============================================================================
 
 export function buildVisualTemplate(docType: DocType, opts: VisualOptions): string {
-  const title = opts.customTitle || DOC_TYPE_DEFAULT_TITLES[docType];
-  const partnerLabel = DOC_TYPE_PARTNER_LABELS[docType];
+  // Fallbacks para tipos no core: el propio código como título y 'Cliente'
+  // como etiqueta de tercero (sobreescribibles vía opts).
+  const title = opts.customTitle || DOC_TYPE_DEFAULT_TITLES[docType] || docType;
+  const partnerLabel = opts.partnerLabel || DOC_TYPE_PARTNER_LABELS[docType] || 'Cliente';
   const meta = serializeMeta(opts);
   const margin = MARGIN_MM[opts.margins];
   const pageSizeCss = PAGE_SIZE_CSS[opts.pageSize];
