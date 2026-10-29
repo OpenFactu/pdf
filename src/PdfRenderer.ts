@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const bwipjs = require('bwip-js');
 import { DocumentPdfPayload } from './types';
+import { pdfLabel, pdfIntlLocale, resolvePdfLocale } from './labels';
 import type { VisualOptions, PageSize, MarginPreset } from './visualOptionsSchema';
 
 type CompiledTemplate = HandlebarsTemplateDelegate<any>;
@@ -23,6 +24,8 @@ export interface RenderOptions {
     qrPayload?: string;
     generatedAt?: string;
     extraText?: string;
+    /** Idioma del pie ('es' por defecto; acepta 'en', 'en-GB'…). */
+    locale?: string;
   };
 }
 
@@ -57,23 +60,40 @@ export class PdfRenderer {
   private static registerHelpers() {
     if (this.helpersRegistered) return;
 
-    Handlebars.registerHelper('formatCurrency', (value: any) => {
+    // Idioma del PDF: `locale` en la raíz del payload. Sin locale → español,
+    // con la misma salida que antes de existir el soporte multi-idioma.
+    // Handlebars pasa `options` como ÚLTIMO argumento de cualquier helper.
+    const rootLocale = (args: any[]): string | undefined =>
+      args[args.length - 1]?.data?.root?.locale;
+
+    Handlebars.registerHelper('label', (key: any, ...rest: any[]) => {
+      return pdfLabel(rootLocale(rest), String(key ?? ''));
+    });
+
+    Handlebars.registerHelper('formatCurrency', (value: any, ...rest: any[]) => {
       const n = Number(value) || 0;
+      if (resolvePdfLocale(rootLocale(rest)) === 'en') {
+        return new Handlebars.SafeString(
+          n.toLocaleString('en-GB', { style: 'currency', currency: 'EUR' }),
+        );
+      }
       return new Handlebars.SafeString(
         n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €',
       );
     });
 
-    Handlebars.registerHelper('formatNumber', (value: any, decimals: number) => {
+    Handlebars.registerHelper('formatNumber', (value: any, decimals: number, ...rest: any[]) => {
       const n = Number(value) || 0;
       const d = typeof decimals === 'number' ? decimals : 2;
-      return n.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+      // Llamado sin `decimals`, el options llega en su lugar.
+      const intl = pdfIntlLocale(rootLocale([decimals, ...rest]));
+      return n.toLocaleString(intl, { minimumFractionDigits: d, maximumFractionDigits: d });
     });
 
-    Handlebars.registerHelper('formatDate', (value: any) => {
+    Handlebars.registerHelper('formatDate', (value: any, ...rest: any[]) => {
       if (!value) return '';
       const d = value instanceof Date ? value : new Date(value);
-      return d.toLocaleDateString('es-ES');
+      return d.toLocaleDateString(pdfIntlLocale(rootLocale(rest)));
     });
 
     Handlebars.registerHelper('padLeft', (value: any, length: number, char: string) => {
@@ -329,7 +349,7 @@ export class PdfRenderer {
     ${qrImg}
     ${bcImg}
     <span style="flex:1; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-transform:uppercase;">
-      ${metaLine} · Pág&nbsp;<span class="pageNumber"></span>/<span class="totalPages"></span>
+      ${metaLine} · ${escapeHtml(pdfLabel(meta.locale, 'page'))}&nbsp;<span class="pageNumber"></span>/<span class="totalPages"></span>
     </span>
   </div>
 </div>`;
@@ -407,6 +427,7 @@ export class PdfRenderer {
       qrPayload: payload.qrPayload,
       generatedAt: payload.generatedAt,
       extraText,
+      locale: payload.locale,
     };
   }
 

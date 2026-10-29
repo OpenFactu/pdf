@@ -357,6 +357,11 @@ export const HELPERS: HelperDef[] = [
     description: 'Comparación de igualdad',
   },
   { name: 'gt', usage: '{{#if (gt doc.total 1000)}}...{{/if}}', description: 'Mayor que' },
+  {
+    name: 'label',
+    usage: '{{label "taxBase"}}',
+    description: 'Etiqueta fija traducida según el idioma del payload (locale: es/en)',
+  },
 ];
 
 // Tipos de documento para convenience del frontend

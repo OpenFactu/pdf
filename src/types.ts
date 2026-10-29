@@ -99,4 +99,8 @@ export interface DocumentPdfPayload {
   /** `true` si alguna línea tiene lotes/series — activa el bloque de
    *  trazabilidad agregada en la plantilla. */
   hasBatches?: boolean;
+
+  /** Idioma de las etiquetas fijas y del formato de números/fechas del PDF.
+   *  'es' por defecto; acepta 'en', 'en-GB', 'es-ES'… (ver `resolvePdfLocale`). */
+  locale?: string;
 }

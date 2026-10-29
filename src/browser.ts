@@ -9,6 +9,15 @@ export { buildVisualTemplate, DEFAULT_VISUAL_OPTIONS } from './visualTemplateBui
 export { serializeMeta, parseMeta, extractMetaFromHtml } from './metaParser';
 
 export {
+  PDF_LABELS,
+  pdfLabel,
+  resolvePdfLocale,
+  pdfIntlLocale,
+  findPdfLabelKey,
+} from './labels';
+export type { PdfLocale } from './labels';
+
+export {
   FIELD_SCHEMA,
   HELPERS,
   DOC_TYPE_DEFAULT_TITLES,

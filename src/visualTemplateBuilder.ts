@@ -9,6 +9,7 @@ import {
   type MarginPreset,
 } from './visualOptionsSchema';
 import { serializeMeta } from './metaParser';
+import { PDF_LABELS, findPdfLabelKey } from './labels';
 
 // ============================================================================
 // CONFIG TABLES
@@ -80,6 +81,23 @@ function buildWatermarkDataUrl(wm: WatermarkOptions): string {
   return `data:image/svg+xml;base64,${toBase64(svg)}`;
 }
 
+const TITLE_LABEL_KEYS = Object.keys(PDF_LABELS.es).filter((k) => k.startsWith('docTitle.'));
+
+/**
+ * Convierte un texto fijo en `{{label "clave"}}` si coincide EXACTAMENTE con el
+ * texto español de alguna de las claves candidatas (así se traduce según el
+ * `locale` del payload y en español sale igual que antes). Si no coincide —
+ * texto personalizado por el usuario— se deja literal con `fallback`.
+ */
+function labelOrLiteral(
+  text: string,
+  keys: readonly string[],
+  fallback: (t: string) => string = (t) => t,
+): string {
+  const key = findPdfLabelKey(text, keys);
+  return key ? `{{label "${key}"}}` : fallback(text);
+}
+
 function alignToCss(alignment: 'left' | 'center' | 'right'): string {
   return alignment;
 }
@@ -93,6 +111,18 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   // como etiqueta de tercero (sobreescribibles vía opts).
   const title = opts.customTitle || DOC_TYPE_DEFAULT_TITLES[docType] || docType;
   const partnerLabel = opts.partnerLabel || DOC_TYPE_PARTNER_LABELS[docType] || 'Cliente';
+  // Títulos y etiquetas que coinciden con el catálogo → `{{label …}}` traducible;
+  // los personalizados quedan literales (mismo escapado que antes).
+  const titleHtml = labelOrLiteral(
+    title,
+    [`docTitle.${docType}`, ...TITLE_LABEL_KEYS],
+    escapeXml,
+  );
+  const partnerLabelHtml = labelOrLiteral(partnerLabel, ['customer', 'supplier']);
+  const customFieldsLabelHtml = labelOrLiteral(
+    opts.customFieldsLabel || 'Datos adicionales',
+    ['additionalData'],
+  );
   const meta = serializeMeta(opts);
   const margin = MARGIN_MM[opts.margins];
   const pageSizeCss = PAGE_SIZE_CSS[opts.pageSize];
@@ -135,7 +165,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   const shipToBlock = opts.showShipTo
     ? `{{#if doc.shipToAddress}}
     <div class="party">
-      <div class="label">Dirección de envío</div>
+      <div class="label">{{label "shipTo"}}</div>
       <div class="meta">{{doc.shipToAddress}}</div>
     </div>
     {{/if}}`
@@ -144,19 +174,19 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   const billToBlock = opts.showBillTo
     ? `{{#if doc.billToAddress}}
     <div class="party">
-      <div class="label">Dirección de facturación</div>
+      <div class="label">{{label "billTo"}}</div>
       <div class="meta">{{doc.billToAddress}}</div>
     </div>
     {{/if}}`
     : '';
 
   const baseDocBlock = opts.showBaseDoc
-    ? '{{#if doc.baseDocCode}}<div class="date">Origen: {{doc.baseDocCode}}</div>{{/if}}'
+    ? '{{#if doc.baseDocCode}}<div class="date">{{label "baseDoc"}}: {{doc.baseDocCode}}</div>{{/if}}'
     : '';
 
   // === Bloques de empresa ===
   const companyTaxIdBlock = opts.showCompanyTaxId
-    ? '{{#if company.taxId}}<small>CIF/NIF: {{company.taxId}}</small>{{/if}}'
+    ? '{{#if company.taxId}}<small>{{label "companyTaxId"}}: {{company.taxId}}</small>{{/if}}'
     : '';
   const companyAddressBlock = opts.showCompanyAddress
     ? '{{#if company.address}}<small>{{company.address}}</small>{{/if}}'
@@ -177,13 +207,13 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
     Number(col.lineTotal);
 
   const headerCells: string[] = [];
-  if (col.code) headerCells.push('<th style="width:12%; white-space:nowrap;">Código</th>');
-  if (col.description) headerCells.push('<th>Descripción</th>');
-  if (col.quantity) headerCells.push('<th class="num" style="width:9%; white-space:nowrap;">Cant.</th>');
-  if (col.uom) headerCells.push('<th class="num" style="width:7%; white-space:nowrap;">U.M.</th>');
-  if (col.price) headerCells.push('<th class="num" style="width:13%; white-space:nowrap;">Precio</th>');
-  if (col.iva) headerCells.push('<th class="num" style="width:8%; white-space:nowrap;">IVA</th>');
-  if (col.lineTotal) headerCells.push('<th class="num" style="width:14%; white-space:nowrap;">Total</th>');
+  if (col.code) headerCells.push('<th style="width:12%; white-space:nowrap;">{{label "col.code"}}</th>');
+  if (col.description) headerCells.push('<th>{{label "col.description"}}</th>');
+  if (col.quantity) headerCells.push('<th class="num" style="width:9%; white-space:nowrap;">{{label "col.qty"}}</th>');
+  if (col.uom) headerCells.push('<th class="num" style="width:7%; white-space:nowrap;">{{label "col.uom"}}</th>');
+  if (col.price) headerCells.push('<th class="num" style="width:13%; white-space:nowrap;">{{label "col.price"}}</th>');
+  if (col.iva) headerCells.push('<th class="num" style="width:8%; white-space:nowrap;">{{label "col.vat"}}</th>');
+  if (col.lineTotal) headerCells.push('<th class="num" style="width:14%; white-space:nowrap;">{{label "col.total"}}</th>');
 
   const bodyCells: string[] = [];
   if (col.code) bodyCells.push('<td class="mono">{{itemCode}}</td>');
@@ -207,7 +237,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   // === Tax breakdown ===
   const taxBreakdownBlock = opts.showTaxBreakdown
     ? `{{#each doc.taxBreakdown}}
-    <div class="row tax"><span>IVA {{rate}}% sobre {{formatCurrency base}}:</span><span>{{formatCurrency tax}}</span></div>
+    <div class="row tax"><span>{{label "vat"}} {{rate}}% {{label "taxOn"}} {{formatCurrency base}}:</span><span>{{formatCurrency tax}}</span></div>
     {{/each}}`
     : '';
 
@@ -221,9 +251,9 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   const batchSummaryBlock = opts.showBatches
     ? `{{#if hasBatches}}
     <section class="trace-block">
-      <h3 class="trace-title">Trazabilidad — Lotes / números de serie</h3>
+      <h3 class="trace-title">{{label "traceTitle"}}</h3>
       <table class="trace-table">
-        <thead><tr><th>Artículo</th><th>Lote / Serie</th><th class="num">Cantidad</th></tr></thead>
+        <thead><tr><th>{{label "trace.item"}}</th><th>{{label "trace.batch"}}</th><th class="num">{{label "trace.qty"}}</th></tr></thead>
         <tbody>
           {{#each lines}}{{#if batches.length}}{{#each batches}}
           <tr>
@@ -564,7 +594,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   // === HTML ===
   return `${meta}
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{{label "htmlLang"}}">
 <head>
 <meta charset="UTF-8">
 <title>{{doc.docCode}}</title>
@@ -582,22 +612,22 @@ ${GOOGLE_FONTS_LINK}
       ${companyContactBlock}
     </div>
     <div class="doc-info">
-      <span class="tag">${escapeXml(title)}</span>
+      <span class="tag">${titleHtml}</span>
       <div class="code">{{doc.docCode}}</div>
-      <div class="date">Fecha: {{doc.date}}</div>
+      <div class="date">{{label "date"}}: {{doc.date}}</div>
       ${baseDocBlock}
-      {{#if doc.statusLabel}}<div class="date">Estado: {{doc.statusLabel}}</div>{{/if}}
+      {{#if doc.statusLabel}}<div class="date">{{label "status"}}: {{doc.statusLabel}}</div>{{/if}}
     </div>
   </header>
 
   <div class="parties">
     <div class="party">
-      <div class="label">${partnerLabel}</div>
+      <div class="label">${partnerLabelHtml}</div>
       <div class="name">{{partner.name}}{{#if partner.foreignName}} <span class="muted">({{partner.foreignName}})</span>{{/if}}</div>
       ${partnerTaxIdBlock}
       ${partnerAddressBlock}
       ${partnerContactBlock}
-      {{#if partner.priceListName}}<div class="meta">Tarifa: {{partner.priceListName}}</div>{{/if}}
+      {{#if partner.priceListName}}<div class="meta">{{label "priceList"}}: {{partner.priceListName}}</div>{{/if}}
     </div>
     ${billToBlock}
     ${shipToBlock}
@@ -612,18 +642,18 @@ ${GOOGLE_FONTS_LINK}
       <tr>${bodyCells.join('')}</tr>
       {{/each}}
       {{#unless lines.length}}
-      <tr><td colspan="${colCount}" style="text-align:center; color:${opts.mutedColor}; padding:20px; font-style:italic;">Sin líneas</td></tr>
+      <tr><td colspan="${colCount}" style="text-align:center; color:${opts.mutedColor}; padding:20px; font-style:italic;">{{label "noLines"}}</td></tr>
       {{/unless}}
     </tbody>
   </table>
 
   <div class="totals">
-    <div class="row"><span>Base imponible:</span><span>{{formatCurrency doc.subtotal}}</span></div>
+    <div class="row"><span>{{label "taxBase"}}:</span><span>{{formatCurrency doc.subtotal}}</span></div>
     ${taxBreakdownBlock}
     {{#if doc.withholdingAmount}}
-    <div class="row" style="color:${opts.mutedColor};"><span>Retención IRPF{{#if doc.withholdingRate}} ({{doc.withholdingRate}}%){{/if}}:</span><span>− {{formatCurrency doc.withholdingAmount}}</span></div>
+    <div class="row" style="color:${opts.mutedColor};"><span>{{label "withholding"}}{{#if doc.withholdingRate}} ({{doc.withholdingRate}}%){{/if}}:</span><span>− {{formatCurrency doc.withholdingAmount}}</span></div>
     {{/if}}
-    <div class="row grand"><span>TOTAL</span><span>{{formatCurrency doc.total}}</span></div>
+    <div class="row grand"><span>{{label "grandTotal"}}</span><span>{{formatCurrency doc.total}}</span></div>
   </div>
 
   ${totalInWordsBlock}
@@ -634,7 +664,7 @@ ${GOOGLE_FONTS_LINK}
   {{#if doc.customFields}}
   <section class="custom-fields" style="margin-top:18px;border-top:1px dashed ${opts.mutedColor};padding-top:12px;">
     <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:${opts.mutedColor};margin-bottom:6px;">
-      ${opts.customFieldsLabel || 'Datos adicionales'}
+      ${customFieldsLabelHtml}
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:10px;">
       {{#each doc.customFields}}
@@ -653,7 +683,7 @@ ${GOOGLE_FONTS_LINK}
   {{#if company.signature.show}}
   <section class="signature-block">
     {{#if company.signature.imageUrl}}
-    <img class="signature-image" src="{{company.signature.imageUrl}}" alt="Firma" />
+    <img class="signature-image" src="{{company.signature.imageUrl}}" alt="{{label "signature"}}" />
     {{else}}
     <div class="signature-line"></div>
     {{/if}}
@@ -666,13 +696,13 @@ ${GOOGLE_FONTS_LINK}
 
   {{#if company.iban}}
   <section class="bank-info">
-    <div class="bank-info__label">Datos para transferencia</div>
+    <div class="bank-info__label">{{label "bankTransfer"}}</div>
     <div class="bank-info__row">
       <span class="bank-info__key">IBAN</span>
       <span class="bank-info__val mono">{{company.iban}}</span>
     </div>
     {{#if company.bankName}}
-    <div class="bank-info__row"><span class="bank-info__key">Banco</span><span class="bank-info__val">{{company.bankName}}</span></div>
+    <div class="bank-info__row"><span class="bank-info__key">{{label "bank"}}</span><span class="bank-info__val">{{company.bankName}}</span></div>
     {{/if}}
     {{#if company.bankSwift}}
     <div class="bank-info__row"><span class="bank-info__key">SWIFT</span><span class="bank-info__val mono">{{company.bankSwift}}</span></div>

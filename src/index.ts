@@ -19,6 +19,11 @@ export {
   getDefaultTemplateName,
   DEFAULT_TEMPLATE_NAMES,
   ALL_DOC_TYPES,
+  PDF_LABELS,
+  pdfLabel,
+  resolvePdfLocale,
+  pdfIntlLocale,
+  findPdfLabelKey,
 } from './browser';
 
 export type {
@@ -45,4 +50,5 @@ export type {
   FieldDef,
   FieldGroup,
   HelperDef,
+  PdfLocale,
 } from './browser';
