@@ -10,6 +10,7 @@ import {
 } from './visualOptionsSchema';
 import { serializeMeta } from './metaParser';
 import { PDF_LABELS, findPdfLabelKey } from './labels';
+import { buildNeutralCss } from './neutralStyle';
 
 // ============================================================================
 // CONFIG TABLES
@@ -128,6 +129,9 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   const pageSizeCss = PAGE_SIZE_CSS[opts.pageSize];
   const orientationCss = opts.orientation === 'landscape' ? ' landscape' : '';
   const fontStack = FONT_FAMILY_CSS[opts.fontFamily];
+  const neutral = opts.style === 'neutral';
+  // Los iconos de contacto se imprimen como emoji en color: el neutro va sin ellos.
+  const icon = (glyph: string) => (neutral ? '' : `${glyph} `);
 
   // === Fragmentos condicionales ===
 
@@ -145,9 +149,12 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
        }`
     : '';
 
+  // El neutro no lleva un logo fijo en la plantilla: usa el de la empresa, si tiene.
   const logoHtml = opts.logoUrl
     ? `<img src="${escapeXml(opts.logoUrl)}" alt="Logo" class="company-logo" />`
-    : '';
+    : neutral
+      ? `{{#if company.logoUrl}}<img src="{{company.logoUrl}}" alt="" class="company-logo" />{{/if}}`
+      : '';
 
   const logoAlignClass = `logo-${opts.logoPosition}`;
 
@@ -159,7 +166,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
     ? '{{#if partner.address}}<div class="meta">{{partner.address}}</div>{{/if}}'
     : '';
   const partnerContactBlock = opts.showPartnerContact
-    ? `{{#if partner.email}}<div class="meta">✉ {{partner.email}}</div>{{/if}}{{#if partner.phone}}<div class="meta">☎ {{partner.phone}}</div>{{/if}}`
+    ? `{{#if partner.email}}<div class="meta">${icon('✉')}{{partner.email}}</div>{{/if}}{{#if partner.phone}}<div class="meta">${icon('☎')}{{partner.phone}}</div>{{/if}}`
     : '';
 
   const shipToBlock = opts.showShipTo
@@ -192,7 +199,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
     ? '{{#if company.address}}<small>{{company.address}}</small>{{/if}}'
     : '';
   const companyContactBlock = opts.showCompanyContact
-    ? `{{#if company.phone}}<small>☎ {{company.phone}}</small>{{/if}}{{#if company.email}}<small>✉ {{company.email}}</small>{{/if}}{{#if company.website}}<small>🌐 {{company.website}}</small>{{/if}}`
+    ? `{{#if company.phone}}<small>${icon('☎')}{{company.phone}}</small>{{/if}}{{#if company.email}}<small>${icon('✉')}{{company.email}}</small>{{/if}}{{#if company.website}}<small>${icon('🌐')}{{company.website}}</small>{{/if}}`
     : '';
 
   // === Columnas de la tabla ===
@@ -212,7 +219,9 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   if (col.quantity) headerCells.push('<th class="num" style="width:9%; white-space:nowrap;">{{label "col.qty"}}</th>');
   if (col.uom) headerCells.push('<th class="num" style="width:7%; white-space:nowrap;">{{label "col.uom"}}</th>');
   if (col.price) headerCells.push('<th class="num" style="width:13%; white-space:nowrap;">{{label "col.price"}}</th>');
-  if (col.iva) headerCells.push('<th class="num" style="width:8%; white-space:nowrap;">{{label "col.vat"}}</th>');
+  // Sin esta columna, precio por cantidad no cuadra con el total de la línea.
+  if (col.price) headerCells.push('{{#if hasDiscounts}}<th class="num" style="width:8%; white-space:nowrap;">{{label "col.discount"}}</th>{{/if}}');
+  if (col.iva) headerCells.push(`<th class="num" style="width:${neutral ? 10 : 8}%; white-space:nowrap;">{{label "col.vat"}}</th>`);
   if (col.lineTotal) headerCells.push('<th class="num" style="width:14%; white-space:nowrap;">{{label "col.total"}}</th>');
 
   const bodyCells: string[] = [];
@@ -221,7 +230,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
     // Bloque de trazabilidad dentro de la celda de descripción: si la línea
     // tiene lotes o series, los listamos debajo del nombre en compacto.
     const tracingInline = opts.showBatches
-      ? `{{#if batches.length}}<div class="trace-inline">{{#each batches}}<span class="trace-chip">⬢ {{batchNum}} <em>×{{formatNumber quantity 2}}</em></span>{{/each}}</div>{{/if}}`
+      ? `{{#if batches.length}}<div class="trace-inline">{{#each batches}}<span class="trace-chip">${icon('⬢')}{{batchNum}} <em>×{{formatNumber quantity 2}}</em></span>{{/each}}</div>{{/if}}`
       : '';
     bodyCells.push(
       `<td><strong>{{itemName}}</strong>{{#if itemDescription}}<br><small class="muted">{{itemDescription}}</small>{{/if}}${tracingInline}</td>`,
@@ -230,6 +239,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   if (col.quantity) bodyCells.push('<td class="num">{{formatNumber quantity 2}}</td>');
   if (col.uom) bodyCells.push('<td class="num">{{uom}}</td>');
   if (col.price) bodyCells.push('<td class="num">{{formatCurrency price}}</td>');
+  if (col.price) bodyCells.push('{{#if @root.hasDiscounts}}<td class="num">{{#if discountRate}}{{formatNumber discountRate 2}}%{{else}}{{#if discountAmount}}{{formatCurrency discountAmount}}{{/if}}{{/if}}</td>{{/if}}');
   if (col.iva) bodyCells.push('<td class="num">{{taxRate}}%</td>');
   if (col.lineTotal)
     bodyCells.push('<td class="num"><strong>{{formatCurrency lineTotal}}</strong></td>');
@@ -237,7 +247,7 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   // === Tax breakdown ===
   const taxBreakdownBlock = opts.showTaxBreakdown
     ? `{{#each doc.taxBreakdown}}
-    <div class="row tax"><span>{{label "vat"}} {{rate}}% {{label "taxOn"}} {{formatCurrency base}}:</span><span>{{formatCurrency tax}}</span></div>
+    <div class="row tax"><span>{{#if name}}{{name}}{{else}}{{label "vat"}}{{/if}} {{rate}}% {{label "taxOn"}} {{formatCurrency base}}:</span><span>{{formatCurrency tax}}</span></div>
     {{/each}}`
     : '';
 
@@ -292,8 +302,23 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   </footer>`
     : '';
 
+  // El neutro no tiene la tira de códigos del pie: el mensaje y la fecha cierran el documento.
+  const closingLine = [
+    opts.footer.text && escapeXml(opts.footer.text),
+    opts.footer.showGeneratedAt && '{{generatedAt}}',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const invoiceFooterBlock = neutral
+    ? `{{#if company.invoiceFooter}}<p class="legal-text">{{company.invoiceFooter}}</p>{{/if}}${
+        closingLine
+          ? `<p class="legal-text" style="text-align:${opts.footer.alignment};">${closingLine}</p>`
+          : ''
+      }`
+    : '';
+
   // === CSS — Keirost brand guide v1.0 ===
-  const css = `
+  const brandCss = () => `
   ${watermarkCss}
   @page {
     size: ${pageSizeCss}${orientationCss};
@@ -591,6 +616,86 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
   ${opts.customCss}
   `;
 
+  const css = neutral
+    ? buildNeutralCss({ opts, pageSizeCss, orientationCss, margin, watermarkCss })
+    : brandCss();
+
+  // === Lo que comparten el documento comercial y la ficha ===
+  const companyHtml = `<div class="company">
+      ${logoHtml}
+      <h1>{{company.name}}</h1>
+      ${companyTaxIdBlock}
+      ${companyAddressBlock}
+      ${companyContactBlock}
+    </div>`;
+
+  const signatureHtml = `{{#if company.signature.show}}
+  <section class="signature-block">
+    {{#if company.signature.imageUrl}}
+    <img class="signature-image" src="{{company.signature.imageUrl}}" alt="{{label "signature"}}" />
+    {{else}}
+    <div class="signature-line"></div>
+    {{/if}}
+    <div class="signature-meta">
+      <div class="signature-name">{{company.signature.name}}</div>
+      {{#if company.signature.role}}<div class="signature-role">{{company.signature.role}}</div>{{/if}}
+    </div>
+  </section>
+  {{/if}}`;
+
+  const closingHtml = `{{#each legalTexts}}<p class="legal-text">{{this}}</p>{{/each}}
+  ${invoiceFooterBlock}`;
+
+  // === Ficha de un registro: sin tercero, líneas ni totales ===
+  if (opts.layout === 'record') {
+    const recordTitle = opts.customTitle ? escapeXml(opts.customTitle) : '{{doc.title}}';
+    const recordCss = `
+  .record th {
+    text-align: left;
+    font-weight: 700;
+    width: 35%;
+    padding: ${neutral ? '4px 6px 4px 0' : '9px 10px'};
+    font-size: ${opts.baseFontSize - 1}pt;
+    vertical-align: top;
+    border-bottom: ${neutral ? `0.5pt solid ${opts.mutedColor}` : '1px solid #E2E8F0'};
+  }
+  .record td { white-space: pre-wrap; word-break: break-word; }`;
+    return `${meta}
+<!DOCTYPE html>
+<html lang="{{label "htmlLang"}}">
+<head>
+<meta charset="UTF-8">
+<title>{{doc.docCode}}</title>
+${neutral ? '' : GOOGLE_FONTS_LINK}
+<style>${recordCss}</style>
+<style>${css}</style>
+</head>
+<body>
+  ${watermarkHtml}
+  <header class="page-header ${logoAlignClass}">
+    ${companyHtml}
+    <div class="doc-info">
+      <span class="tag">${recordTitle}</span>
+      <div class="code">{{doc.docCode}}</div>
+      <div class="date">{{label "date"}}: {{doc.date}}</div>
+    </div>
+  </header>
+
+  <table class="record">
+    <tbody>
+      {{#each doc.fieldList}}
+      <tr><th scope="row">{{caption}}</th><td>{{value}}</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+
+  ${signatureHtml}
+
+  ${closingHtml}
+</body>
+</html>`;
+  }
+
   // === HTML ===
   return `${meta}
 <!DOCTYPE html>
@@ -598,19 +703,13 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
 <head>
 <meta charset="UTF-8">
 <title>{{doc.docCode}}</title>
-${GOOGLE_FONTS_LINK}
+${neutral ? '' : GOOGLE_FONTS_LINK}
 <style>${css}</style>
 </head>
 <body>
   ${watermarkHtml}
   <header class="page-header ${logoAlignClass}">
-    <div class="company">
-      ${logoHtml}
-      <h1>{{company.name}}</h1>
-      ${companyTaxIdBlock}
-      ${companyAddressBlock}
-      ${companyContactBlock}
-    </div>
+    ${companyHtml}
     <div class="doc-info">
       <span class="tag">${titleHtml}</span>
       <div class="code">{{doc.docCode}}</div>
@@ -680,19 +779,7 @@ ${GOOGLE_FONTS_LINK}
       : ''
   }
 
-  {{#if company.signature.show}}
-  <section class="signature-block">
-    {{#if company.signature.imageUrl}}
-    <img class="signature-image" src="{{company.signature.imageUrl}}" alt="{{label "signature"}}" />
-    {{else}}
-    <div class="signature-line"></div>
-    {{/if}}
-    <div class="signature-meta">
-      <div class="signature-name">{{company.signature.name}}</div>
-      {{#if company.signature.role}}<div class="signature-role">{{company.signature.role}}</div>{{/if}}
-    </div>
-  </section>
-  {{/if}}
+  ${signatureHtml}
 
   {{#if company.iban}}
   <section class="bank-info">
@@ -711,6 +798,8 @@ ${GOOGLE_FONTS_LINK}
   {{/if}}
 
   ${batchSummaryBlock}
+
+  ${closingHtml}
   {{!-- El pie con QR + Code-128 + hash se renderiza vía Puppeteer footerTemplate --}}
   {{!-- en CADA página. No se incluye aquí para evitar duplicación. --}}
 </body>

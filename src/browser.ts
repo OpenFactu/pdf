@@ -8,6 +8,8 @@ export { buildVisualTemplate, DEFAULT_VISUAL_OPTIONS } from './visualTemplateBui
 
 export { serializeMeta, parseMeta, extractMetaFromHtml } from './metaParser';
 
+export { isMonochrome, neutralFontStack } from './neutralStyle';
+
 export {
   PDF_LABELS,
   pdfLabel,
@@ -18,6 +20,7 @@ export {
 export type { PdfLocale } from './labels';
 
 export {
+  NEUTRAL_VISUAL_OPTIONS,
   FIELD_SCHEMA,
   HELPERS,
   DOC_TYPE_DEFAULT_TITLES,

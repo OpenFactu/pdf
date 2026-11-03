@@ -3,8 +3,9 @@
  *
  * Las plantillas generadas por `buildVisualTemplate` ya no llevan el texto
  * escrito a mano: usan `{{label "clave"}}`, que el renderer resuelve contra
- * este catálogo según `locale` del payload. `es` es el texto histórico EXACTO
- * (un PDF sin `locale` sale byte-idéntico al de antes); `en` es la traducción.
+ * este catálogo según `locale` del payload. Lo que varía con la normativa de
+ * cada país (nombre del impuesto, identificación fiscal...) aquí es genérico: el
+ * término real llega en `labels` del payload, que gana sobre este catálogo.
  *
  * Browser-safe: sin dependencias de Node.
  */
@@ -43,7 +44,7 @@ export const PDF_LABELS: Record<PdfLocale, Record<string, string>> = {
     dueDate: 'Vencimiento',
     status: 'Estado',
     baseDoc: 'Origen',
-    companyTaxId: 'CIF/NIF',
+    companyTaxId: 'Identificación fiscal',
     logo: 'Logo',
 
     // Tabla de líneas
@@ -53,15 +54,15 @@ export const PDF_LABELS: Record<PdfLocale, Record<string, string>> = {
     'col.uom': 'U.M.',
     'col.price': 'Precio',
     'col.discount': 'Dto.',
-    'col.vat': 'IVA',
+    'col.vat': 'Impuesto',
     'col.total': 'Total',
     noLines: 'Sin líneas',
 
     // Totales
     taxBase: 'Base imponible',
-    vat: 'IVA',
+    vat: 'Impuesto',
     taxOn: 'sobre',
-    withholding: 'Retención IRPF',
+    withholding: 'Retención',
     grandTotal: 'TOTAL',
 
     // Bloques finales
@@ -115,14 +116,14 @@ export const PDF_LABELS: Record<PdfLocale, Record<string, string>> = {
     'col.uom': 'UoM',
     'col.price': 'Unit price',
     'col.discount': 'Disc.',
-    'col.vat': 'VAT',
+    'col.vat': 'Tax',
     'col.total': 'Total',
     noLines: 'No lines',
 
     taxBase: 'Tax base',
-    vat: 'VAT',
+    vat: 'Tax',
     taxOn: 'on',
-    withholding: 'Withholding (IRPF)',
+    withholding: 'Withholding',
     grandTotal: 'TOTAL',
 
     additionalData: 'Additional information',
@@ -141,16 +142,20 @@ export const PDF_LABELS: Record<PdfLocale, Record<string, string>> = {
 
 /**
  * Normaliza cualquier etiqueta de idioma ('en', 'en-GB', 'EN_us', 'es-ES',
- * undefined…) a uno de los idiomas del catálogo. Por defecto, `es`.
+ * undefined…) a uno de los idiomas del catálogo. Sin idioma, `es`. Un idioma que
+ * el catálogo no trae cae a `en`: sus textos llegan en `labels` del payload.
  */
 export function resolvePdfLocale(locale?: string | null): PdfLocale {
   const l = String(locale ?? '').trim().toLowerCase();
-  return l === 'en' || l.startsWith('en-') || l.startsWith('en_') ? 'en' : 'es';
+  return l === '' || l === 'es' || l.startsWith('es-') || l.startsWith('es_') ? 'es' : 'en';
 }
 
 /** Locale BCP-47 para `toLocaleString` según el idioma del PDF. */
-export function pdfIntlLocale(locale?: string | null): 'es-ES' | 'en-GB' {
-  return resolvePdfLocale(locale) === 'en' ? 'en-GB' : 'es-ES';
+export function pdfIntlLocale(locale?: string | null): string {
+  const tag = String(locale ?? '').trim().replace('_', '-');
+  const lang = resolvePdfLocale(locale);
+  if (lang === 'es') return 'es-ES';
+  return tag.toLowerCase().startsWith('en') || !tag ? 'en-GB' : tag;
 }
 
 /**

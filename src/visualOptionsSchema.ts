@@ -34,6 +34,14 @@ export interface ColumnVisibility {
 }
 
 export interface VisualOptions {
+  /** 'neutral' es el formato estándar sin color; 'brand' (o sin indicar), el
+   *  diseño personalizable con los colores de abajo. */
+  style?: 'brand' | 'neutral';
+
+  /** 'commercial' (o sin indicar): cabecera, tercero, líneas y totales. 'record':
+   *  una ficha con los campos de un registro, para las tablas propias. */
+  layout?: 'commercial' | 'record';
+
   // Colores
   accentColor: string;
   headerBgColor: string;
@@ -174,6 +182,29 @@ export const DEFAULT_VISUAL_OPTIONS: VisualOptions = {
 // FIELD SCHEMA — usado por el FieldExplorer del frontend
 // ============================================================================
 
+/**
+ * Formato estándar de los documentos: el que reciben todas las empresas si no
+ * diseñan el suyo. Negro sobre blanco y sin códigos gráficos en el pie.
+ */
+export const NEUTRAL_VISUAL_OPTIONS: VisualOptions = {
+  ...DEFAULT_VISUAL_OPTIONS,
+  style: 'neutral',
+  accentColor: '#000000',
+  headerBgColor: '#000000',
+  textColor: '#000000',
+  mutedColor: '#000000',
+  showDocBarcode: false,
+  showDocQr: false,
+  showBillTo: true,
+  footer: { ...DEFAULT_VISUAL_OPTIONS.footer, showGeneratedAt: false },
+  watermark: {
+    ...DEFAULT_VISUAL_OPTIONS.watermark,
+    color: '#000000',
+    opacity: 0.08,
+    fontSize: 72,
+  },
+};
+
 export type FieldType = 'string' | 'number' | 'boolean' | 'date' | 'object' | 'array';
 
 export interface FieldDef {
@@ -217,7 +248,7 @@ export const FIELD_SCHEMA: FieldGroup[] = [
         example: 'Abierto',
       },
       { path: 'doc.subtotal', type: 'number', description: 'Base imponible', example: '1000.00' },
-      { path: 'doc.taxTotal', type: 'number', description: 'Total de IVA', example: '210.00' },
+      { path: 'doc.taxTotal', type: 'number', description: 'Total de impuestos', example: '210.00' },
       { path: 'doc.total', type: 'number', description: 'Total del documento', example: '1210.00' },
       {
         path: 'doc.totalInWords',
@@ -243,7 +274,7 @@ export const FIELD_SCHEMA: FieldGroup[] = [
       {
         path: 'doc.taxBreakdown',
         type: 'array',
-        description: 'Desglose de IVA. Usar #each con .rate, .base, .tax',
+        description: 'Desglose de impuestos. Usar #each con .rate, .base, .tax, .name',
       },
     ],
   },
@@ -254,7 +285,7 @@ export const FIELD_SCHEMA: FieldGroup[] = [
     fields: [
       { path: 'partner.name', type: 'string', description: 'Nombre fiscal' },
       { path: 'partner.foreignName', type: 'string', description: 'Nombre extranjero / alias' },
-      { path: 'partner.taxId', type: 'string', description: 'NIF / CIF / VAT' },
+      { path: 'partner.taxId', type: 'string', description: 'Identificación fiscal' },
       { path: 'partner.email', type: 'string', description: 'Email de contacto' },
       { path: 'partner.phone', type: 'string', description: 'Teléfono' },
       { path: 'partner.website', type: 'string', description: 'Web' },
@@ -282,7 +313,7 @@ export const FIELD_SCHEMA: FieldGroup[] = [
     icon: 'Building2',
     fields: [
       { path: 'company.name', type: 'string', description: 'Nombre legal de la empresa' },
-      { path: 'company.taxId', type: 'string', description: 'CIF / VAT de la empresa' },
+      { path: 'company.taxId', type: 'string', description: 'Identificación fiscal de la empresa' },
       { path: 'company.address', type: 'string', description: 'Dirección de la empresa' },
       { path: 'company.phone', type: 'string', description: 'Teléfono' },
       { path: 'company.email', type: 'string', description: 'Email' },
@@ -303,8 +334,10 @@ export const FIELD_SCHEMA: FieldGroup[] = [
       { path: 'quantity', type: 'number', description: 'Cantidad' },
       { path: 'uom', type: 'string', description: 'Unidad de medida (ej. "u", "kg")' },
       { path: 'price', type: 'number', description: 'Precio unitario' },
-      { path: 'taxRate', type: 'number', description: 'Porcentaje de IVA' },
-      { path: 'lineTotal', type: 'number', description: 'Total de línea con IVA' },
+      { path: 'discountRate', type: 'number', description: 'Descuento de la línea, en porcentaje' },
+      { path: 'discountAmount', type: 'number', description: 'Descuento de la línea, en importe' },
+      { path: 'taxRate', type: 'number', description: 'Porcentaje de impuesto' },
+      { path: 'lineTotal', type: 'number', description: 'Total de línea con impuestos' },
       { path: 'category', type: 'string', description: 'Nombre de la categoría del artículo' },
       {
         path: 'batches',

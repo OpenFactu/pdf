@@ -1,13 +1,16 @@
 // Server entrypoint — incluye puppeteer.
 // Para código browser (sin puppeteer) usar `@openfactu/pdf/browser`.
 
-export { PdfRenderer } from './PdfRenderer';
+export { PdfRenderer, PdfHandlebars } from './PdfRenderer';
 export type { RenderOptions } from './PdfRenderer';
 
 // Re-exports del browser para que el server pueda seguir usando "@openfactu/pdf" sin split
 export {
   buildVisualTemplate,
   DEFAULT_VISUAL_OPTIONS,
+  NEUTRAL_VISUAL_OPTIONS,
+  isMonochrome,
+  neutralFontStack,
   serializeMeta,
   parseMeta,
   extractMetaFromHtml,

@@ -18,6 +18,9 @@ export interface DocumentLineData {
   quantity: number;
   uom: string | null;
   price: number;
+  /** Descuento de la línea: en porcentaje o, si no hay, en importe. */
+  discountRate?: number;
+  discountAmount?: number;
   taxRate: number;
   lineTotal: number;
   category: string | null;
@@ -29,6 +32,8 @@ export interface TaxBreakdownEntry {
   rate: number;
   base: number;
   tax: number;
+  /** Nombre propio del impuesto, si no es el general del documento. */
+  name?: string;
 }
 
 export interface DocumentHeaderData {
@@ -48,6 +53,12 @@ export interface DocumentHeaderData {
   shipToAddress: string | null;
   baseDocCode: string | null;
   customFields?: Record<string, any>;
+  /** Nombre del tipo, en los documentos que no tienen uno fijo (tablas propias). */
+  title?: string;
+  /** Valores ya formateados de un registro de tabla propia, por nombre de campo. */
+  fields?: Record<string, string>;
+  /** Los mismos campos, en orden y con su etiqueta. */
+  fieldList?: Array<{ name: string; caption: string; value: string }>;
 }
 
 export interface PartnerAddressObject {
@@ -100,7 +111,20 @@ export interface DocumentPdfPayload {
    *  trazabilidad agregada en la plantilla. */
   hasBatches?: boolean;
 
+  /** `true` si alguna línea tiene descuento — añade su columna a la tabla. */
+  hasDiscounts?: boolean;
+
   /** Idioma de las etiquetas fijas y del formato de números/fechas del PDF.
    *  'es' por defecto; acepta 'en', 'en-GB', 'es-ES'… (ver `resolvePdfLocale`). */
   locale?: string;
+
+  /** Moneda ISO del documento ('EUR' por defecto). */
+  currency?: string;
+
+  /** Términos que sustituyen a los del catálogo (`vat`, `companyTaxId`...): la
+   *  terminología de la normativa de la empresa. */
+  labels?: Record<string, string>;
+
+  /** Textos legales que deben figurar en el documento. */
+  legalTexts?: string[];
 }

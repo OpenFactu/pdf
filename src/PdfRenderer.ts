@@ -11,12 +11,21 @@ import type { VisualOptions, PageSize, MarginPreset } from './visualOptionsSchem
 
 type CompiledTemplate = HandlebarsTemplateDelegate<any>;
 
+/**
+ * La instancia con la que se compilan las plantillas. Quien añada helpers propios
+ * tiene que registrarlos en esta: con el paquete enlazado hay dos copias de
+ * Handlebars y un helper registrado en la otra da "Missing helper" al renderizar.
+ */
+export const PdfHandlebars = Handlebars;
+
 export interface RenderOptions {
   pageSize?: PageSize;
   orientation?: 'portrait' | 'landscape';
   margins?: MarginPreset;
   showPageNumbers?: boolean;
   footerAlignment?: 'left' | 'center' | 'right';
+  /** Numeración de página en negro, para los formatos sin color. */
+  neutral?: boolean;
   /** Si está presente, Puppeteer pintará un footer con QR + Code-128 + meta en CADA página. */
   pageFooter?: {
     docCode: string;
@@ -67,14 +76,18 @@ export class PdfRenderer {
       args[args.length - 1]?.data?.root?.locale;
 
     Handlebars.registerHelper('label', (key: any, ...rest: any[]) => {
-      return pdfLabel(rootLocale(rest), String(key ?? ''));
+      const name = String(key ?? '');
+      const root = rest[rest.length - 1]?.data?.root;
+      return root?.labels?.[name] ?? pdfLabel(root?.locale, name);
     });
 
     Handlebars.registerHelper('formatCurrency', (value: any, ...rest: any[]) => {
       const n = Number(value) || 0;
-      if (resolvePdfLocale(rootLocale(rest)) === 'en') {
+      const currency = rest[rest.length - 1]?.data?.root?.currency || 'EUR';
+      const locale = rootLocale(rest);
+      if (resolvePdfLocale(locale) === 'en' || currency !== 'EUR') {
         return new Handlebars.SafeString(
-          n.toLocaleString('en-GB', { style: 'currency', currency: 'EUR' }),
+          n.toLocaleString(pdfIntlLocale(locale), { style: 'currency', currency }),
         );
       }
       return new Handlebars.SafeString(
@@ -275,10 +288,10 @@ export class PdfRenderer {
     this.templateCache.clear();
   }
 
-  private static buildFooterTemplate(alignment: string): string {
+  private static buildFooterTemplate(alignment: string, neutral = false): string {
     const align =
       alignment === 'left' ? 'flex-start' : alignment === 'right' ? 'flex-end' : 'center';
-    return `<div style="font-size:8pt; color:#94a3b8; width:100%; padding:0 15mm; display:flex; justify-content:${align}; font-family:-apple-system,sans-serif;">
+    return `<div style="font-size:8pt; color:${neutral ? '#000' : '#94a3b8'}; width:100%; padding:0 15mm; display:flex; justify-content:${align}; font-family:-apple-system,sans-serif;">
       <span><span class="pageNumber"></span> / <span class="totalPages"></span></span>
     </div>`;
   }
@@ -356,6 +369,15 @@ export class PdfRenderer {
   }
 
   /**
+   * Resuelve un trozo de plantilla con los mismos helpers que el PDF, sin generarlo. Lo usa
+   * el diseñador para enseñar en pantalla lo mismo que saldrá impreso.
+   */
+  public static renderHtml(templateHtml: string, data: unknown): string {
+    this.registerHelpers();
+    return Handlebars.compile(templateHtml, { noEscape: false })(data);
+  }
+
+  /**
    * Renderiza el HTML+Handlebars con los datos del documento y devuelve el Buffer del PDF.
    */
   public static async render(
@@ -370,7 +392,12 @@ export class PdfRenderer {
     const browser = await this.getBrowser();
     const page = await browser.newPage();
     try {
-      await page.setContent(renderedHtml, { waitUntil: 'networkidle0' });
+      // No se usa `networkidle0` en setContent: depende de un aviso de Chrome que, en
+      // una página sin peticiones y con el navegador recién lanzado, puede no llegar
+      // nunca (el primer PDF tras arrancar fallaba a los 30 s). Aquí se cuentan las
+      // peticiones de verdad, y una imagen atascada no impide generar el documento.
+      await page.setContent(renderedHtml, { waitUntil: 'load' });
+      await page.waitForNetworkIdle({ idleTime: 300, timeout: 15000 }).catch(() => undefined);
 
       const margin = options.margins ? MARGIN_MM[options.margins] : MARGIN_MM.normal;
       // Si hay pageFooter con códigos, ampliamos el margen inferior para dejar
@@ -384,7 +411,10 @@ export class PdfRenderer {
       if (hasDocFooter && options.pageFooter) {
         footerTemplate = this.buildDocumentFooterTemplate(options.pageFooter);
       } else if (options.showPageNumbers) {
-        footerTemplate = this.buildFooterTemplate(options.footerAlignment || 'center');
+        footerTemplate = this.buildFooterTemplate(
+          options.footerAlignment || 'center',
+          options.neutral,
+        );
       }
 
       const buffer = await page.pdf({
@@ -413,6 +443,7 @@ export class PdfRenderer {
       margins: opts.margins,
       showPageNumbers: opts.footer.showPageNumbers,
       footerAlignment: opts.footer.alignment,
+      neutral: opts.style === 'neutral',
     };
   }
 
