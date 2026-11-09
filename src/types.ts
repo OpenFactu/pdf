@@ -59,6 +59,18 @@ export interface DocumentHeaderData {
   fields?: Record<string, string>;
   /** Los mismos campos, en orden y con su etiqueta. */
   fieldList?: Array<{ name: string; caption: string; value: string }>;
+  /** Estado del envío a la administración (`pending`, `sent`…), si la normativa lo pide. */
+  fiscalStatus?: string | null;
+  /** Referencia que dio la administración al recibirlo. */
+  fiscalRef?: string | null;
+  /** Huella del registro fiscal (encadenado), si la normativa la pide. */
+  fiscalHash?: string | null;
+}
+
+/** Lo que aportan los plugins de normativa al documento: un QR y textos. */
+export interface DocumentFiscalBlock {
+  qr?: { payload: string; title?: string; caption?: string };
+  texts: string[];
 }
 
 export interface PartnerAddressObject {
@@ -127,4 +139,7 @@ export interface DocumentPdfPayload {
 
   /** Textos legales que deben figurar en el documento. */
   legalTexts?: string[];
+
+  /** Lo que aportan los plugins: un QR y sus textos. Las plantillas de fábrica lo pintan arriba. */
+  fiscal?: DocumentFiscalBlock;
 }

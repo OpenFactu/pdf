@@ -276,6 +276,43 @@ export const FIELD_SCHEMA: FieldGroup[] = [
         type: 'array',
         description: 'Desglose de impuestos. Usar #each con .rate, .base, .tax, .name',
       },
+      {
+        path: 'doc.fiscalStatus',
+        type: 'string',
+        description: 'Estado del envío a la administración (pending, sent, rejected…)',
+        example: 'sent',
+      },
+      {
+        path: 'doc.fiscalRef',
+        type: 'string',
+        description: 'Referencia que dio la administración al recibirlo',
+      },
+      {
+        path: 'doc.fiscalHash',
+        type: 'string',
+        description: 'Huella del registro fiscal, si la normativa la pide',
+      },
+      {
+        path: 'fiscal.qr.payload',
+        type: 'string',
+        description:
+          'Contenido del QR que aporta el plugin de normativa. Pintarlo con {{qrCode fiscal.qr.payload}}',
+      },
+      {
+        path: 'fiscal.qr.title',
+        type: 'string',
+        description: 'Texto que va encima del QR',
+      },
+      {
+        path: 'fiscal.qr.caption',
+        type: 'string',
+        description: 'Texto que va debajo del QR',
+      },
+      {
+        path: 'fiscal.texts',
+        type: 'array',
+        description: 'Textos que aportan los plugins de normativa. Usar #each con {{this}}',
+      },
     ],
   },
   {

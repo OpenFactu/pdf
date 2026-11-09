@@ -32,6 +32,7 @@ export type {
   KnownDocType,
   DocumentPdfPayload,
   DocumentHeaderData,
+  DocumentFiscalBlock,
   DocumentLineData,
   PartnerData,
   PartnerAddressObject,

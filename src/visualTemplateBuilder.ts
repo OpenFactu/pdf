@@ -317,6 +317,58 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
       }`
     : '';
 
+  // === Bloque fiscal: el QR y los textos que aportan los plugins de normativa ===
+  // Arriba, bajo la cabecera: la administración pide que el QR se vea sin buscarlo. Sin triple
+  // llave: Handlebars escapa todo lo que llega del plugin.
+  const fiscalBlock = `{{#if fiscal}}
+  <section class="fiscal-block">
+    {{#if fiscal.qr}}
+    <div class="fiscal-qr">
+      {{#if fiscal.qr.title}}<div class="fiscal-qr__title">{{fiscal.qr.title}}</div>{{/if}}
+      <img class="fiscal-qr__img" src="{{qrCode fiscal.qr.payload}}" alt="QR" />
+      {{#if fiscal.qr.caption}}<div class="fiscal-qr__caption">{{fiscal.qr.caption}}</div>{{/if}}
+    </div>
+    {{/if}}
+    {{#if fiscal.texts.length}}
+    <div class="fiscal-texts">
+      {{#each fiscal.texts}}<p class="fiscal-text">{{this}}</p>{{/each}}
+    </div>
+    {{/if}}
+  </section>
+  {{/if}}`;
+
+  // Va antes del CSS de la plantilla, para que el CSS propio (`customCss`) pueda cambiarlo.
+  // En neutro, nada lleva fondo; en el de marca, los colores del tema.
+  const fiscalCss = `
+  .fiscal-block {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin: 0 0 ${neutral ? 16 : 20}px 0;
+    page-break-inside: avoid;
+    ${
+      neutral
+        ? `padding: 0 0 10px 0; border-bottom: 0.5pt solid ${opts.mutedColor};`
+        : `padding: 10px 14px; border: 1px solid #E2E8F0; border-left: 3px solid ${opts.accentColor}; border-radius: 4px;`
+    }
+  }
+  .fiscal-qr { width: 35mm; flex-shrink: 0; text-align: center; }
+  .fiscal-qr__img { width: 35mm; height: 35mm; display: block; margin: 0 auto; }
+  .fiscal-qr__title {
+    font-size: ${opts.baseFontSize - 1}pt;
+    font-weight: 700;
+    margin-bottom: 3px;
+    color: ${opts.headerBgColor};
+  }
+  .fiscal-qr__caption { font-size: ${opts.baseFontSize - 2}pt; margin-top: 3px; color: ${opts.mutedColor}; }
+  .fiscal-texts { flex: 1; min-width: 0; }
+  .fiscal-text {
+    margin: 0 0 4px 0;
+    font-size: ${opts.baseFontSize - 1}pt;
+    color: ${neutral ? opts.textColor : opts.headerBgColor};
+    word-break: break-word;
+  }`;
+
   // === CSS — Keirost brand guide v1.0 ===
   const brandCss = () => `
   ${watermarkCss}
@@ -704,6 +756,7 @@ ${neutral ? '' : GOOGLE_FONTS_LINK}
 <meta charset="UTF-8">
 <title>{{doc.docCode}}</title>
 ${neutral ? '' : GOOGLE_FONTS_LINK}
+<style>${fiscalCss}</style>
 <style>${css}</style>
 </head>
 <body>
@@ -718,6 +771,8 @@ ${neutral ? '' : GOOGLE_FONTS_LINK}
       {{#if doc.statusLabel}}<div class="date">{{label "status"}}: {{doc.statusLabel}}</div>{{/if}}
     </div>
   </header>
+
+  ${fiscalBlock}
 
   <div class="parties">
     <div class="party">
