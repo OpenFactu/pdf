@@ -17,8 +17,8 @@ import { buildNeutralCss } from './neutralStyle';
 // ============================================================================
 
 // Fuentes Keirost brand guide v1.0: Space Grotesk (display), DM Sans (body),
-// JetBrains Mono (código). El PDF no va a la red (0.5.1): salen si están instaladas en el
-// servidor y, si no, las de respaldo de cada pila.
+// JetBrains Mono (código). El PDF no va a la red (0.5.1): el renderizador las incrusta desde
+// `fonts/` del paquete (`embeddedFonts.ts`); en la vista previa del navegador, si están instaladas.
 const FONT_FAMILY_CSS: Record<VisualOptions['fontFamily'], string> = {
   sans: `'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif`,
   serif: `Georgia, 'Times New Roman', Times, serif`,

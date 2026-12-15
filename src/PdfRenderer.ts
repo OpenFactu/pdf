@@ -8,6 +8,7 @@ const bwipjs = require('bwip-js');
 import { DocumentPdfPayload } from './types';
 import { pdfLabel, pdfIntlLocale, resolvePdfLocale } from './labels';
 import type { VisualOptions, PageSize, MarginPreset } from './visualOptionsSchema';
+import { withEmbeddedFonts } from './embeddedFonts';
 
 type CompiledTemplate = HandlebarsTemplateDelegate<any>;
 
@@ -460,7 +461,8 @@ export class PdfRenderer {
       blocked.push(url);
       request.abort('blockedbyclient').catch(() => undefined);
     });
-    await page.setContent(html, { waitUntil: 'load' });
+    // Las fuentes de marca que nombra van dentro, como `data:` (no hay red para pedirlas).
+    await page.setContent(withEmbeddedFonts(html), { waitUntil: 'load' });
     // Sin red, un <img> de fuera (una plantilla guardada con una URL) pintaría el icono de imagen
     // rota: se quita su src y se oculta, y un <source> de fuera se quita, antes de imprimir. En
     // cada frame (un iframe con srcdoc o data: pinta su propio HTML). `evaluate` corre desde

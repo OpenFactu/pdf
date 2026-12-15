@@ -243,3 +243,26 @@ test('las imágenes de fuera se quitan también dentro de un iframe y en <input 
   );
   assert.equal(hasImage(pdf), false);
 });
+
+/** Nombres de las fuentes que lleva el PDF (`/FontName /XXXXXX+Nombre`). */
+const fontNames = (pdf) =>
+  [...pdf.toString('latin1').matchAll(/\/FontName\s*\/(?:[A-Z]{6}\+)?([^\s/<>\[\]()]+)/g)].map((m) => m[1]);
+
+test('las fuentes de marca van incrustadas sin red', async () => {
+  const before = hits.length;
+  const html = `<!doctype html><html><head><style>
+    h1 { font-family: 'Space Grotesk', sans-serif; }
+    p { font-family: 'DM Sans', sans-serif; }
+    code { font-family: 'JetBrains Mono', monospace; }
+  </style></head><body><h1>Factura Ñandú</h1><p>Cliente áéíóú</p><code>F-2026/001</code></body></html>`;
+  const names = fontNames(await PdfRenderer.render(html, {}));
+  assert.ok(names.some((n) => /Space-?Grotesk/i.test(n)), `sin Space Grotesk: ${names}`);
+  assert.ok(names.some((n) => /DM-?Sans/i.test(n)), `sin DM Sans: ${names}`);
+  assert.ok(names.some((n) => /JetBrains-?Mono/i.test(n)), `sin JetBrains Mono: ${names}`);
+  assert.equal(hits.length, before);
+});
+
+test('una página que no las nombra no las lleva', async () => {
+  const names = fontNames(await PdfRenderer.render('<!doctype html><html><body><p>x</p></body></html>', {}));
+  assert.ok(!names.some((n) => /Space-?Grotesk|DM-?Sans|JetBrains-?Mono/i.test(n)), `${names}`);
+});
