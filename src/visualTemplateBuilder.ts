@@ -17,7 +17,8 @@ import { buildNeutralCss } from './neutralStyle';
 // ============================================================================
 
 // Fuentes Keirost brand guide v1.0: Space Grotesk (display), DM Sans (body),
-// JetBrains Mono (código). Cargadas desde Google Fonts en el <head> del PDF.
+// JetBrains Mono (código). El PDF no va a la red (0.5.1): salen si están instaladas en el
+// servidor y, si no, las de respaldo de cada pila.
 const FONT_FAMILY_CSS: Record<VisualOptions['fontFamily'], string> = {
   sans: `'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif`,
   serif: `Georgia, 'Times New Roman', Times, serif`,
@@ -26,11 +27,6 @@ const FONT_FAMILY_CSS: Record<VisualOptions['fontFamily'], string> = {
 
 const DISPLAY_FONT = `'Space Grotesk', 'DM Sans', system-ui, sans-serif`;
 const MONO_FONT = `'JetBrains Mono', 'SFMono-Regular', Menlo, monospace`;
-
-// <link> de Google Fonts incluido en todas las plantillas. Puppeteer lo
-// descarga al renderizar — imprescindible para que Space Grotesk esté
-// disponible en el PDF.
-const GOOGLE_FONTS_LINK = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">`;
 
 const PAGE_SIZE_CSS: Record<PageSize, string> = {
   A4: 'A4',
@@ -149,9 +145,11 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
        }`
     : '';
 
-  // El neutro no lleva un logo fijo en la plantilla: usa el de la empresa, si tiene.
-  const logoHtml = opts.logoUrl
-    ? `<img src="${escapeXml(opts.logoUrl)}" alt="Logo" class="company-logo" />`
+  // El PDF no va a la red: el logo propio de la plantilla solo entra si va incrustado. Una URL
+  // dejaría una imagen rota; sin él, el neutro usa el de la empresa, si tiene.
+  const ownLogo = String(opts.logoUrl ?? '').trim();
+  const logoHtml = /^data:image\//i.test(ownLogo)
+    ? `<img src="${escapeXml(ownLogo)}" alt="Logo" class="company-logo" />`
     : neutral
       ? `{{#if company.logoUrl}}<img src="{{company.logoUrl}}" alt="" class="company-logo" />{{/if}}`
       : '';
@@ -718,7 +716,6 @@ export function buildVisualTemplate(docType: DocType, opts: VisualOptions): stri
 <head>
 <meta charset="UTF-8">
 <title>{{doc.docCode}}</title>
-${neutral ? '' : GOOGLE_FONTS_LINK}
 <style>${recordCss}</style>
 <style>${css}</style>
 </head>
@@ -755,7 +752,6 @@ ${neutral ? '' : GOOGLE_FONTS_LINK}
 <head>
 <meta charset="UTF-8">
 <title>{{doc.docCode}}</title>
-${neutral ? '' : GOOGLE_FONTS_LINK}
 <style>${fiscalCss}</style>
 <style>${css}</style>
 </head>

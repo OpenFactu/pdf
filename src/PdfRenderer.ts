@@ -1,5 +1,5 @@
 import Handlebars from 'handlebars';
-import puppeteer, { Browser, PaperFormat } from 'puppeteer';
+import puppeteer, { Browser, Page, PaperFormat } from 'puppeteer';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 // bwip-js no tiene tipos oficiales; la importación dinámica queda tolerante.
@@ -45,6 +45,71 @@ function escapeHtml(s: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Lo único que puede cargar una página de PDF: lo que la plantilla ya trae dentro (`data:`) y
+ * la página en blanco en la que se escribe. Todo lo demás (http, https, file, ws…) se aborta.
+ */
+const ALLOWED_REQUEST = /^(?:data:|about:blank$)/i;
+
+/** Origen de una URL para el log, sin ruta ni consulta (pueden llevar datos). */
+function originOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.origin !== 'null' ? u.origin : `${u.protocol}`;
+  } catch {
+    return 'una ruta relativa';
+  }
+}
+
+/**
+ * Corre en la página (sin JavaScript propio, desde DevTools): quita las imágenes que no van
+ * incrustadas y devuelve sus URL. Un `srcset` vale si todos sus candidatos son `data:`.
+ */
+function stripExternalImages(): string[] {
+  const isData = (value: string) => /^\s*data:/i.test(value);
+  // URL de los candidatos de un srcset, como los lee el navegador: cada URL es un tramo sin
+  // espacios (la coma de un data: va dentro), y su descriptor llega hasta la siguiente coma.
+  const srcsetUrls = (set: string): string[] => {
+    const urls: string[] = [];
+    let i = 0;
+    while (i < set.length) {
+      while (i < set.length && /[\s,]/.test(set[i])) i++;
+      const start = i;
+      while (i < set.length && !/\s/.test(set[i])) i++;
+      let url = set.slice(start, i);
+      if (!url) break;
+      if (/,+$/.test(url)) url = url.replace(/,+$/, '');
+      else while (i < set.length && set[i] !== ',') i++;
+      urls.push(url);
+    }
+    return urls;
+  };
+  const externalInSrcset = (set: string) => srcsetUrls(set).some((url) => !isData(url));
+  const out: string[] = [];
+  document.querySelectorAll('source').forEach((source) => {
+    const set = (source.getAttribute('srcset') || source.getAttribute('src') || '').trim();
+    if (set && externalInSrcset(set)) {
+      out.push(set.split(/\s+/)[0]);
+      source.remove();
+    }
+  });
+  document.querySelectorAll<HTMLElement>('img, input[type="image" i]').forEach((img) => {
+    const set = (img.getAttribute('srcset') || '').trim();
+    if (set && externalInSrcset(set)) {
+      out.push(set.split(/\s+/)[0]);
+      img.removeAttribute('srcset');
+    }
+    const src = (img.getAttribute('src') || '').trim();
+    if (src && !isData(src)) {
+      out.push(src);
+      img.removeAttribute('src');
+      img.removeAttribute('alt');
+      img.style.visibility = 'hidden';
+    }
+  });
+  return out;
 }
 
 const MARGIN_MM: Record<
@@ -263,7 +328,14 @@ export class PdfRenderer {
 
     this.browserPromise = puppeteer.launch({
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        // Ningún nombre se resuelve: un `preconnect` o un `dns-prefetch`, que no pasan por la
+        // interceptación de peticiones, no pueden sacar nada por DNS.
+        '--host-resolver-rules=MAP * ~NOTFOUND',
+      ],
     });
     this.browser = await this.browserPromise;
     this.browserPromise = null;
@@ -369,6 +441,39 @@ export class PdfRenderer {
   }
 
   /**
+   * Escribe el HTML en la página sin JavaScript y sin red: solo carga lo que lleva dentro como
+   * `data:`. Una plantilla (de un administrador, de la IA o de un plugin) no puede ejecutar nada
+   * en el servidor ni sacar datos ni llegar a direcciones internas. Lo que tenga que salir en el
+   * PDF (logo, firma, QR, fuentes) se incrusta antes. Devuelve lo que se ha cortado.
+   */
+  public static async loadSandboxed(page: Page, html: string): Promise<string[]> {
+    const blocked: string[] = [];
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      if (request.isInterceptResolutionHandled()) return;
+      const url = request.url();
+      if (ALLOWED_REQUEST.test(url)) {
+        request.continue().catch(() => undefined);
+        return;
+      }
+      blocked.push(url);
+      request.abort('blockedbyclient').catch(() => undefined);
+    });
+    await page.setContent(html, { waitUntil: 'load' });
+    // Sin red, un <img> de fuera (una plantilla guardada con una URL) pintaría el icono de imagen
+    // rota: se quita su src y se oculta, y un <source> de fuera se quita, antes de imprimir. En
+    // cada frame (un iframe con srcdoc o data: pinta su propio HTML). `evaluate` corre desde
+    // DevTools aunque la página no tenga JavaScript.
+    for (const frame of page.frames()) {
+      const stripped = await frame.evaluate(stripExternalImages).catch(() => [] as string[]);
+      for (const url of stripped) if (!blocked.includes(url)) blocked.push(url);
+    }
+    // La lista sigue viva: lo que se pida después (al imprimir) también se anota.
+    return blocked;
+  }
+
+  /**
    * Resuelve un trozo de plantilla con los mismos helpers que el PDF, sin generarlo. Lo usa
    * el diseñador para enseñar en pantalla lo mismo que saldrá impreso.
    */
@@ -391,13 +496,11 @@ export class PdfRenderer {
 
     const browser = await this.getBrowser();
     const page = await browser.newPage();
+    // Lo cortado hasta cerrar la página: también lo que se pide al imprimir (`@media print`).
+    let blocked: string[] = [];
     try {
-      // No se usa `networkidle0` en setContent: depende de un aviso de Chrome que, en
-      // una página sin peticiones y con el navegador recién lanzado, puede no llegar
-      // nunca (el primer PDF tras arrancar fallaba a los 30 s). Aquí se cuentan las
-      // peticiones de verdad, y una imagen atascada no impide generar el documento.
-      await page.setContent(renderedHtml, { waitUntil: 'load' });
-      await page.waitForNetworkIdle({ idleTime: 300, timeout: 15000 }).catch(() => undefined);
+      // Sin red no hay nada que esperar: con `load` ya están las imágenes `data:`.
+      blocked = await this.loadSandboxed(page, renderedHtml);
 
       const margin = options.margins ? MARGIN_MM[options.margins] : MARGIN_MM.normal;
       // Si hay pageFooter con códigos, ampliamos el margen inferior para dejar
@@ -430,6 +533,12 @@ export class PdfRenderer {
       return Buffer.from(buffer);
     } finally {
       await page.close();
+      if (blocked.length > 0) {
+        const origins = [...new Set(blocked.map(originOf))].slice(0, 5).join(', ');
+        console.warn(
+          `[PdfRenderer] La plantilla pide ${blocked.length} recurso(s) de fuera (${origins}): el PDF no va a la red, solo pinta lo incrustado como data: (las imágenes de fuera se quitan).`,
+        );
+      }
     }
   }
 
